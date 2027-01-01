@@ -58,6 +58,7 @@ label{color:var(--mute)}label input,label select{color:var(--ink);margin-left:4p
 <main>
 <div id="timer">
   <p id="exam"></p>
+  <p class="mute" id="ypt"></p>
   <div class="board"><div><div id="name"></div><div id="clock"></div><div class="mute" id="today"></div></div><button id="go"></button></div>
   <div id="mins"><i></i></div>
   <p id="goaltext"></p><div class="track" style="margin-bottom:24px"><i id="goalbar"></i></div>
@@ -85,6 +86,7 @@ label{color:var(--mute)}label input,label select{color:var(--ink);margin-left:4p
   <p id="serr" role="alert"></p><div id="slist"></div>
 </div>
 <div id="goals">
+  <h2>YPT sync</h2><div class="row"><input type="password" id="token" placeholder="Paste your YPT token" aria-label="YPT token" autocomplete="off"><button id="tsave">Connect</button><button id="tclear">Disconnect</button></div>
   <h2>Daily goal</h2><div class="row"><label>Hours per day <input type="number" id="goal" min="0.5" max="18" step="0.5"></label></div>
   <h2>Exam countdown</h2><div class="row"><label>Exam name <input id="ename" maxlength="30"></label><label>Exam date <input type="date" id="edate"></label></div>
 </div>
@@ -104,7 +106,7 @@ const $=id=>document.getElementById(id);
 let s={subjects:['Physics','Chemistry','Maths'],cur:'Physics',start:null,log:{}};
 try{s=Object.assign(s,JSON.parse(localStorage.getItem('timer')))}catch(e){}
 let mode='w',off=0,editing=null;
-s.sessions=s.sessions||[];s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
+s.sessions=s.sessions||[];s.queue=s.queue||[];s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
 const save=()=>{try{localStorage.setItem('timer',JSON.stringify(s))}catch(e){}};
 const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
 const fmt=ms=>{const t=Math.floor(ms/1000);return [t/3600,t/60%60,t%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')};
@@ -114,7 +116,36 @@ function split(a,b,f){while(a<b){const d=new Date(a),end=Math.min(b,new Date(d.g
 function day(k){const o={...s.log[k]};if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
 function apply(x,sign){split(x.a,x.b,(k,ms)=>{const o=s.log[k]=s.log[k]||{};o[x.sub]=(o[x.sub]||0)+sign*ms;if(o[x.sub]<1000)delete o[x.sub]})}
-function stop(){if(!s.start)return;const x={sub:s.cur,a:s.start,b:Date.now()};s.start=null;if(x.b-x.a>=1000){apply(x,1);s.sessions.push(x)}}
+const tok=()=>{try{return localStorage.getItem('ypt-token')}catch(e){return null}};
+let busy=false,note='';
+async function api(path,body){
+  const r=await fetch('https://pi.tgclab.com'+path,{method:'POST',headers:{'Content-Type':'application/json',authorization:'JWT '+tok()},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||j.s===false){const e=new Error(r.status===401?'Token expired or wrong. Paste a new one.':'YPT refused the request ('+(j.c||r.status)+').');e.refused=r.status<500&&r.status!==401;throw e}
+  return j}
+async function pull(){
+  if(!tok()||busy||s.queue.length)return;
+  try{const j=await api('/user/v2/reload/info',{pv:0,cd:{su:null,sbu:null,cu:null,eu:null,du:null,tu:null}});
+    const names=(j.ss||[]).filter(x=>x.dl!==true&&x.tt).sort((a,b)=>(a.or||0)-(b.or||0)).map(x=>x.tt);
+    if(names.length){s.subjects=names;if(!s.start&&!names.includes(s.cur))s.cur=names[0]}
+    note='YPT connected'+(j.dl?', today there: '+hm(j.dl.sm||0):'');save();build();
+  }catch(e){note=e.refused?e.message:'Cannot reach YPT right now.';draw()}
+}
+async function flush(){
+  if(busy||!tok())return;busy=true;
+  while(s.queue.length){const q=s.queue[0];
+    try{await api(q.path,q.body);s.queue.shift()}
+    catch(e){
+      if(q.path==='/study/start'){s.queue.shift();s.queue=s.queue.filter(x=>x.body.startedAt!==q.at);note='Start not sent to YPT. '+e.message}
+      else if(e.refused){s.queue.shift();note='Stop not accepted. '+e.message}
+      else{note='Offline. The stop will be sent later.';break}
+    }
+    save()}
+  busy=false;save();draw();if(!s.queue.length&&!note.includes('not '))pull();
+}
+function send(path,body,at){if(!tok())return;note='';s.queue.push({path,body,at});save();flush()}
+function begin(){s.start=Date.now();send('/study/start',{subject:s.cur,deviceModel:'Web',taskId:null},s.start)}
+function stop(){if(!s.start)return;send('/study/stop',{startedAt:s.start,deviceModel:'Web',study_ms:Date.now()-s.start});const x={sub:s.cur,a:s.start,b:Date.now()};s.start=null;if(x.b-x.a>=1000){apply(x,1);s.sessions.push(x)}}
 const clockOf=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function reset(){editing=null;$('ssave').textContent='Add session';$('scancel').hidden=true;$('serr').textContent='';$('sfrom').value=$('sto').value=''}
@@ -133,8 +164,8 @@ function sessions(){
   for(const n in s.log[k]||{}){const rest=s.log[k][n]-(timed[n]||0);if(rest>=1000)row(n+', no start time saved ('+hm(rest)+')',[btn('Remove',()=>{s.log[k][n]-=rest;if(s.log[k][n]<1000)delete s.log[k][n];save();sessions()})])}
   $('slist').replaceChildren(...(rows.length?rows:[el('p','No sessions on this date. Add one above.','mute')]));
 }
-function toggle(){if(s.start)stop();else s.start=Date.now();save();draw()}
-function choose(n){if(n!==s.cur){const run=s.start;stop();s.cur=n;if(run)s.start=Date.now()}save();build()}
+function toggle(){if(s.start)stop();else begin();save();draw()}
+function choose(n){if(n!==s.cur){const run=s.start;stop();s.cur=n;if(run)begin()}save();build()}
 function dates(){const d=new Date();d.setHours(12,0,0,0);let a,n;
   if(mode==='w'){d.setDate(d.getDate()-(d.getDay()+6)%7+off*7);a=d;n=7}
   else{a=new Date(d.getFullYear(),d.getMonth()+off,1,12);n=new Date(a.getFullYear(),a.getMonth()+1,0).getDate()}
@@ -174,6 +205,7 @@ function draw(){
   $('focus').hidden=!s.start;
   $('ftime').textContent=fmt(run).replace(/^0(?=\d:)|^0(?=\d\d:)/,'');
   $('fsub').textContent=s.cur;$('ftoday').textContent='Today '+fmt(sum(today));
+  $('ypt').textContent=tok()?note:'';
   const done=sum(today),target=s.goal*36e5;
   $('goaltext').textContent='Daily goal: '+hm(done)+' of '+s.goal+'h'+(done>=target?', reached':'');
   $('goalbar').style.width=Math.min(100,done/target*100)+'%';
@@ -209,7 +241,9 @@ $('prev').onclick=()=>{off--;stats()};$('next').onclick=()=>{off++;stats()};
 $('add').onsubmit=e=>{e.preventDefault();const n=$('new').value.trim();if(n&&!s.subjects.includes(n)){s.subjects.push(n);save();build()}$('new').value=''};
 document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&(s.start||!$('timer').hidden)&&!/INPUT|SELECT|BUTTON|^A$/.test(e.target.tagName)){e.preventDefault();toggle()}};
 addEventListener('hashchange',route);
-build();route();setInterval(draw,1000);
+$('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}$('token').value='';note='Connecting…';location.hash='timer';pull()};
+$('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}s.queue=[];note='';save();draw()};
+build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
 </script>
 </body>
 </html>
