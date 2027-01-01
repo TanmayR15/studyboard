@@ -58,8 +58,8 @@ dialog{background:var(--card);color:var(--ink);border:1px solid #333;border-radi
 dialog::backdrop{background:rgba(0,0,0,.75)}
 .between{justify-content:space-between}#mebig{font-size:40px;font-weight:700;color:var(--o);margin-top:8px}
 #syncbtn{width:100%;margin-top:12px}#sync{margin-top:12px}
-#tl{display:flex;margin-top:16px;overflow-x:auto}
-.axis{width:36px;flex:none;position:relative;margin-top:48px;color:var(--mute);font-size:11px}.axis span{position:absolute;transform:translateY(-50%)}
+#tl{display:flex;margin-top:16px;padding-bottom:8px;overflow-x:auto;overflow-y:hidden}
+.axis{width:44px;flex:none;position:relative;margin-top:48px;color:var(--mute);font-size:11px}.axis span{position:absolute;transform:translateY(-50%)}
 .col{flex:1;min-width:72px;border-left:1px solid var(--line)}.col h3{height:48px;margin:0;text-align:center;font-size:12px}.col h3 small{display:block;color:var(--mute)}
 .area{position:relative;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 52px)}
 .blk{position:absolute;left:3px;right:3px;overflow:hidden;border-left:3px solid;border-radius:6px;padding:0 6px;font-size:12px;line-height:1.35;font-weight:700}
@@ -211,16 +211,15 @@ let span=5,back=0;
 const colors=['#e85d2f','#14b8a6','#4ade80','#60a5fa','#c084fc','#facc15'];
 const colorOf=n=>s.own[n]||s.colors[n]||colors[Math.max(0,s.subjects.indexOf(n))%colors.length];
 function timeline(){
-  const H=52,all=allTimes().sort((p,q)=>p.a-q.a);
-  const days=[...Array(span)].map((_,i)=>{const d=noon(back+span-1-i),a=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
+  const late=new Date().getHours()<5?1:0,H=40,all=allTimes().sort((p,q)=>p.a-q.a);
+  const days=[...Array(span)].map((_,i)=>{const d=noon(back+late+span-1-i),a=new Date(d.getFullYear(),d.getMonth(),d.getDate(),5).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,5).getTime();
     return{d,a,list:all.filter(x=>x.a<b&&x.b>a).map(x=>({sub:x.sub,from:(Math.max(x.a,a)-a)/36e5,to:(Math.min(x.b,b)-a)/36e5}))}});
-  const parts=days.flatMap(x=>x.list);
-  const lo=Math.floor(Math.min(8,...parts.map(x=>x.from))),hi=Math.ceil(Math.max(20,...parts.map(x=>x.to)));
+  const lo=0,hi=24; // hours counted from 5 am
   const put=(box,e,from,to)=>{e.style.top=(from-lo)*H+'px';if(to!=null)e.style.height=Math.max(3,(to-from)*H-2)+'px';box.append(e)};
-  const axis=el('div',null,'axis');for(let i=lo;i<=hi;i++)put(axis,el('span',(i%12||12)+(i%24<12?'a':'p')),i);
+  const axis=el('div',null,'axis');for(let i=lo;i<=hi;i++)put(axis,el('span',((i+5)%12||12)+((i+5)%24<12?' am':' pm')),i);
   const cols=days.map(({d,a,list})=>{
     const col=el('div',null,'col'),head=el('h3',d.toLocaleDateString(undefined,{weekday:'short',day:'numeric'})),area=el('div',null,'area');
-    head.append(el('small',hm(sum(day(key(d))))));area.style.height=(hi-lo)*H+'px';
+    head.append(el('small',hm(sum(day(key(d))))));area.style.height=(hi-lo)*H+'px';area.style.background=`repeating-linear-gradient(var(--line) 0 1px,transparent 1px ${H}px)`;
     let end=null;
     for(const x of list){
       if(end!==null&&x.from-end>=.4)put(area,el('span',hm((x.from-end)*36e5),'gap'),end);
@@ -229,7 +228,7 @@ function timeline(){
       blk.style.cssText='color:'+c+';background:'+c+'22';blk.title=x.sub+', '+hm((x.to-x.from)*36e5);
       if(len>=16)blk.textContent=x.sub;if(len>=34)blk.append(el('small',hm((x.to-x.from)*36e5)));
       put(area,blk,x.from,x.to)}
-    const now=(Date.now()-a)/36e5;if(now>=lo&&now<=hi&&key(d)===key(new Date()))put(area,el('div',null,'now'),now);
+    const now=(Date.now()-a)/36e5;if(now>=lo&&now<hi)put(area,el('div',null,'now'),now);
     col.append(head,area);return col});
   $('tl').replaceChildren(axis,...cols);
   const f=d=>d.toLocaleDateString(undefined,{day:'numeric',month:'short'});
@@ -311,6 +310,7 @@ const views=['timer','stats','sessions','subjects','goals'];
 function route(){const v=views.includes(location.hash.slice(1))?location.hash.slice(1):'timer';
   views.forEach(id=>$(id).hidden=id!==v);
   document.querySelectorAll('nav a').forEach(a=>a.className=a.hash==='#'+v?'on':'');if(v==='sessions')showTimeline();draw()}
+addEventListener('resize',()=>{if(!$('sessions').hidden)timeline()});
 document.querySelectorAll('#sessions button[data-n]').forEach(x=>x.onclick=()=>{span=+x.dataset.n;showTimeline()});
 $('tprev').onclick=()=>{back+=span;showTimeline()};$('tnext').onclick=()=>{back=Math.max(0,back-span);showTimeline()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){flush();pull()}});
