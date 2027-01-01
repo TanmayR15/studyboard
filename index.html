@@ -152,6 +152,16 @@ const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.te
 function split(a,b,f){while(a<b){const d=shift(a),end=Math.min(b,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,DAY_START).getTime());f(key(a),end-a);a=end}}
 function day(k){const y=s.ypt[k];const o={...(tok()&&!s.queue.length&&y&&Object.keys(y).length?y:s.log[k])};if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+// Moves time that was saved under the calendar date between midnight and 5 am to the right study day
+function fixDays(){
+  const cal=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+  const bad=new Set();
+  for(const x of s.sessions||[])for(const t of [x.a,x.b])if(new Date(t).getHours()<DAY_START){bad.add(cal(t));bad.add(key(t))}
+  for(const k of bad){const o={};for(const x of s.sessions)split(x.a,x.b,(d,ms)=>{if(d===k)o[x.sub]=(o[x.sub]||0)+ms});s.log[k]=o;
+    if(Date.now()-new Date(...k.split('-').map((n,i)=>i===1?n-1:+n))<7*864e5){delete (s.ypt||{})[k];delete (s.ytimes||{})[k]}}
+  const now=new Date(...key(Date.now()).split('-').map((n,i)=>i===1?n-1:+n));
+  for(const c of [s.log,s.ypt||{},s.ytimes||{}])for(const k in c)if(new Date(...k.split('-').map((n,i)=>i===1?n-1:+n))>now)delete c[k];
+}
 function apply(x,sign){split(x.a,x.b,(k,ms)=>{const o=s.log[k]=s.log[k]||{};o[x.sub]=(o[x.sub]||0)+sign*ms;if(o[x.sub]<1000)delete o[x.sub]})}
 const tok=()=>{try{return localStorage.getItem('ypt-token')}catch(e){return null}};
 let busy=false,note='',linked=false;
@@ -395,7 +405,7 @@ $('syncbtn').onclick=()=>{$('sync').hidden=!$('sync').hidden;$('syncbtn').setAtt
 $('himport').onclick=importHistory;
 $('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}delete s.country;delete s.nick;groups=null;gid=null;members=[];$('token').value='';note='Connecting…';$('me').close();location.hash='timer';pull()};
 $('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}linked=false;groups=null;gid=null;members=[];delete s.country;delete s.nick;s.queue=[];note='';save();draw()};
-build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
+fixDays();save();build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
 setInterval(()=>{if(!document.hidden&&!$('groups').hidden)loadGroups()},30000);
 </script>
 </body>
