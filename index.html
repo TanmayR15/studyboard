@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Study timer</title>
+<title>Study Board</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e85d2f'/%3E%3Cpath d='M7 25V17M14 25V12M21 25V7' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E">
 <meta name="claude:search" content="A study timer for PC in the style of YPT, laid out like a motorsport timing board in black and orange. Time each subject, manage subjects, and view weekly and monthly statistics.">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -87,6 +88,8 @@ label{color:var(--mute)}label input,label select{color:var(--ink);margin-left:4p
 </div>
 <div id="goals">
   <h2>YPT sync</h2><div class="row"><input type="password" id="token" placeholder="Paste your YPT token" aria-label="YPT token" autocomplete="off"><button id="tsave">Connect</button><button id="tclear">Disconnect</button></div>
+  <div class="row" style="margin-top:8px"><label>Days of history <input type="number" id="hdays" value="90" min="1" max="730"></label><button id="himport">Import from YPT</button></div>
+  <p class="mute" id="hstat" role="status"></p>
   <h2>Daily goal</h2><div class="row"><label>Hours per day <input type="number" id="goal" min="0.5" max="18" step="0.5"></label></div>
   <h2>Exam countdown</h2><div class="row"><label>Exam name <input id="ename" maxlength="30"></label><label>Exam date <input type="date" id="edate"></label></div>
 </div>
@@ -106,14 +109,14 @@ const $=id=>document.getElementById(id);
 let s={subjects:['Physics','Chemistry','Maths'],cur:'Physics',start:null,log:{}};
 try{s=Object.assign(s,JSON.parse(localStorage.getItem('timer')))}catch(e){}
 let mode='w',off=0,editing=null;
-s.sessions=s.sessions||[];s.queue=s.queue||[];s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
+s.sessions=s.sessions||[];s.queue=s.queue||[];s.ypt=s.ypt||{};s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
 const save=()=>{try{localStorage.setItem('timer',JSON.stringify(s))}catch(e){}};
 const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
 const fmt=ms=>{const t=Math.floor(ms/1000);return [t/3600,t/60%60,t%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')};
 const hm=ms=>Math.floor(ms/36e5)+'h '+Math.floor(ms/6e4%60)+'m';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 function split(a,b,f){while(a<b){const d=new Date(a),end=Math.min(b,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime());f(key(d),end-a);a=end}}
-function day(k){const o={...s.log[k]};if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
+function day(k){const o={...s.log[k]};for(const n in s.ypt[k]||{})o[n]=Math.max(o[n]||0,s.ypt[k][n]);if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
 function apply(x,sign){split(x.a,x.b,(k,ms)=>{const o=s.log[k]=s.log[k]||{};o[x.sub]=(o[x.sub]||0)+sign*ms;if(o[x.sub]<1000)delete o[x.sub]})}
 const tok=()=>{try{return localStorage.getItem('ypt-token')}catch(e){return null}};
@@ -123,11 +126,36 @@ async function api(path,body){
   const j=await r.json().catch(()=>({}));
   if(!r.ok||j.s===false){const e=new Error(r.status===401?'Token expired or wrong. Paste a new one.':'YPT refused the request ('+(j.c||r.status)+').');e.refused=r.status<500&&r.status!==401;throw e}
   return j}
+// Reads one day from YPT and stores its per-subject totals
+async function fetchDay(d){
+  const r=await fetch('https://pi.tgclab.com/logs/day?date='+iso(d),{headers:{authorization:'JWT '+tok()},signal:AbortSignal.timeout(15000)});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||j.s===false)throw new Error(r.status===401?'Token expired. Paste a new one.':'YPT refused the history request ('+r.status+').');
+  const dl=j.dl||{},books=j.sbs||[],o={};
+  const list=[dl.ls,j.ls,dl.ss,dl.ts].find(x=>Array.isArray(x)&&x.length)||[];
+  for(const e of list){
+    const ms=Number(e.sm||e.studyMs||e.ms||e.sd)||0;
+    const i=e.sbi??(typeof e.sb==='number'?e.sb:null),b=i===null?null:books[i];
+    const name=e.subject||e.tt||e.t||e.title||(typeof e.sb==='string'?e.sb:'')||(b&&(b.t||b.title))||'Other';
+    if(ms>0)o[name]=(o[name]||0)+ms}
+  const rest=(Number(dl.sm)||0)-sum(o);if(rest>=6e4)o.Other=(o.Other||0)+rest;
+  s.ypt[key(d)]=o;return sum(o)}
+async function importHistory(){
+  if(!tok())return $('hstat').textContent='Connect your token first.';
+  const n=Math.min(730,Math.max(1,+$('hdays').value||90));$('himport').disabled=true;
+  let found=0,total=0,i=0;
+  try{for(;i<n;i++){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-i);
+      const ms=await fetchDay(d);if(ms){found++;total+=ms}
+      $('hstat').textContent='Checked '+(i+1)+' of '+n+' days…'}
+    $('hstat').textContent='Imported '+hm(total)+' across '+found+' days.'}
+  catch(e){$('hstat').textContent='Stopped after '+i+' days. '+e.message}
+  $('himport').disabled=false;save();draw()}
 async function pull(){
   if(!tok()||busy||s.queue.length)return;
   try{const j=await api('/user/v2/reload/info',{pv:0,cd:{su:null,sbu:null,cu:null,eu:null,du:null,tu:null}});
     const names=(j.ss||[]).filter(x=>x.dl!==true&&x.tt).sort((a,b)=>(a.or||0)-(b.or||0)).map(x=>x.tt);
     if(names.length){s.subjects=names;if(!s.start&&!names.includes(s.cur))s.cur=names[0]}
+    await fetchDay(new Date()).catch(()=>{});
     note='YPT connected'+(j.dl?', today there: '+hm(j.dl.sm||0):'');save();build();
   }catch(e){note=e.refused?e.message:'Cannot reach YPT right now.';draw()}
 }
@@ -200,7 +228,7 @@ function draw(){
   $('today').textContent='Today '+fmt(sum(today));
   $('mins').style.setProperty('--p',(run%6e4)/600+'%');
   $('go').textContent=(s.start?'Stop':'Start')+' (Space)';
-  document.title=s.start?fmt(run)+' '+s.cur:'Study timer';
+  document.title=s.start?fmt(run)+' '+s.cur:'Study Board';
   [...$('pick').children].sort((a,b)=>(today[b.dataset.n]||0)-(today[a.dataset.n]||0)).forEach((b,i)=>{const v=today[b.dataset.n]||0,c=b.children;b.style.order=i;c[0].textContent=i+1;c[2].textContent=fmt(v)});
   $('focus').hidden=!s.start;
   $('ftime').textContent=fmt(run).replace(/^0(?=\d:)|^0(?=\d\d:)/,'');
@@ -241,6 +269,7 @@ $('prev').onclick=()=>{off--;stats()};$('next').onclick=()=>{off++;stats()};
 $('add').onsubmit=e=>{e.preventDefault();const n=$('new').value.trim();if(n&&!s.subjects.includes(n)){s.subjects.push(n);save();build()}$('new').value=''};
 document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&(s.start||!$('timer').hidden)&&!/INPUT|SELECT|BUTTON|^A$/.test(e.target.tagName)){e.preventDefault();toggle()}};
 addEventListener('hashchange',route);
+$('himport').onclick=importHistory;
 $('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}$('token').value='';note='Connecting…';location.hash='timer';pull()};
 $('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}s.queue=[];note='';save();draw()};
 build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
