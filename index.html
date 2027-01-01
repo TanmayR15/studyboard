@@ -12,7 +12,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:#000;color:var(--ink);font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
 header,nav,main{max-width:880px;margin:auto;padding-inline:20px}
-header{padding-top:32px;font-size:28px;font-weight:700}header span{color:var(--o)}
+header{padding-top:32px;font-size:28px;font-weight:700}header span{color:var(--o)}header span.off{color:#666}
 nav{display:flex;gap:8px;padding-block:20px;border-bottom:1px solid var(--line)}
 nav a{color:var(--mute);text-decoration:none;border:1px solid #333;border-radius:6px;padding:4px 14px}
 nav a.on{background:var(--o);border-color:var(--o);color:#000;font-weight:700}
@@ -67,10 +67,17 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 .now{position:absolute;left:0;right:0;border-top:2px solid var(--ink)}
 #pick button span:nth-child(2)::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:10px;background:var(--c)}
 input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
+#glist{margin-bottom:16px}
+#members{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.mem{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 6px;text-align:center;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.mem svg{display:block;width:52px;height:52px;margin:0 auto 6px;fill:currentColor}
+.mem b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.mem.live{color:var(--o);border-color:var(--o);background:#2a1610}.mem.live span{color:var(--ink)}
+#fgroups{margin-top:32px}#fstop{margin-top:8px}
 </style>
 </head>
 <body>
-<header>STUDY BOARD<span>.</span><button id="mebtn" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 22a9 8 0 0 1 18 0z"/></svg></button></header>
+<header>STUDY BOARD<span id="dot" class="off" title="YPT not connected">.</span><button id="mebtn" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 22a9 8 0 0 1 18 0z"/></svg></button></header>
 <dialog id="me">
   <div class="row between"><b>Overall</b><button id="meclose" aria-label="Close">✕</button></div>
   <div id="mebig"></div><p class="mute" id="medays"></p>
@@ -82,7 +89,7 @@ input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
     <p class="mute" id="hstat" role="status"></p>
   </div>
 </dialog>
-<nav><a href="#timer">Timer</a><a href="#stats">Statistics</a><a href="#sessions">Sessions</a><a href="#subjects">Subjects</a><a href="#goals">Goals</a></nav>
+<nav><a href="#timer">Timer</a><a href="#stats">Statistics</a><a href="#sessions">Sessions</a><a href="#groups">Groups</a><a href="#subjects">Subjects</a><a href="#goals">Goals</a></nav>
 <main>
 <div id="timer">
   <p id="exam"></p>
@@ -112,6 +119,11 @@ input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
   <h2>Daily goal</h2><div class="row"><label>Hours per day <input type="number" id="goal" min="0.5" max="18" step="0.5"></label></div>
   <h2>Exam countdown</h2><div class="row"><label>Exam name <input id="ename" maxlength="30"></label><label>Exam date <input type="date" id="edate"></label></div>
 </div>
+<div id="groups">
+  <div class="row" id="glist"></div>
+  <p class="mute" id="gstat" role="status"></p>
+  <div id="members"></div>
+</div>
 <div id="subjects">
   <form class="row" id="add"><input id="new" maxlength="30" placeholder="New subject" aria-label="New subject"><button>Add subject</button></form>
   <div id="list"></div>
@@ -121,6 +133,7 @@ input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
   <div>Focusing</div>
   <div class="big"><span id="ftime"></span><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 46c9-4 18-3 26 3 8-6 17-7 26-3V26c-9-4-18-3-26 3-8-6-17-7-26-3zM32 29v20M32 6v9M17 11l5 7M47 11l-5 7"/></svg></div>
   <div id="fsub"></div><div id="ftoday"></div>
+  <button id="fgroups">View groups</button>
   <button id="fstop">Stop (Space)</button>
 </div>
 <script>
@@ -130,16 +143,18 @@ try{s=Object.assign(s,JSON.parse(localStorage.getItem('timer')))}catch(e){}
 let mode='w',off=0,editing=null;
 s.sessions=s.sessions||[];s.queue=s.queue||[];s.ypt=s.ypt||{};s.ytimes=s.ytimes||{};s.colors=s.colors||{};s.own=s.own||{};s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
 const save=()=>{try{localStorage.setItem('timer',JSON.stringify(s))}catch(e){}};
-const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+// A study day runs from 5 am to 5 am, as in YPT
+const DAY_START=5,shift=t=>new Date(t-DAY_START*36e5);
+const key=t=>{const d=shift(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const fmt=ms=>{const t=Math.floor(ms/1000);return [t/3600,t/60%60,t%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')};
 const hm=ms=>Math.floor(ms/36e5)+'h '+Math.floor(ms/6e4%60)+'m';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
-function split(a,b,f){while(a<b){const d=new Date(a),end=Math.min(b,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime());f(key(d),end-a);a=end}}
+function split(a,b,f){while(a<b){const d=shift(a),end=Math.min(b,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,DAY_START).getTime());f(key(a),end-a);a=end}}
 function day(k){const y=s.ypt[k];const o={...(tok()&&!s.queue.length&&y&&Object.keys(y).length?y:s.log[k])};if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
 function apply(x,sign){split(x.a,x.b,(k,ms)=>{const o=s.log[k]=s.log[k]||{};o[x.sub]=(o[x.sub]||0)+sign*ms;if(o[x.sub]<1000)delete o[x.sub]})}
 const tok=()=>{try{return localStorage.getItem('ypt-token')}catch(e){return null}};
-let busy=false,note='';
+let busy=false,note='',linked=false;
 async function api(path,body){
   const r=await fetch('https://pi.tgclab.com'+path,{method:'POST',headers:{'Content-Type':'application/json',authorization:'JWT '+tok()},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
   const j=await r.json().catch(()=>({}));
@@ -163,7 +178,7 @@ async function fetchDay(d){
     const i=e.sbi??(typeof e.sb==='number'?e.sb:null),bk=i===null?null:books[i];
     if(a&&ms>0)times.push({sub:e.subject||e.tt||e.t||e.title||(typeof e.sb==='string'?e.sb:'')||(bk&&(bk.t||bk.title))||'Other',a,b:a+ms})}
   s.ypt[key(d)]=o;if(times.length)s.ytimes[key(d)]=times;else delete s.ytimes[key(d)];return sum(o)}
-const noon=back=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-back);return d};
+const noon=back=>{const d=shift(Date.now());d.setHours(12,0,0,0);d.setDate(d.getDate()-back);return d};
 let recent=false;
 // All timed sessions: YPT's where we have them, local ones for other days
 function allTimes(){const y=tok()?s.ytimes:{},out=Object.values(y).flat();
@@ -173,7 +188,7 @@ async function importHistory(){
   if(!tok())return $('hstat').textContent='Connect your token first.';
   const n=Math.min(730,Math.max(1,+$('hdays').value||90));$('himport').disabled=true;
   let found=0,total=0,i=0;
-  try{for(;i<n;i++){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-i);
+  try{for(;i<n;i++){const d=noon(i);
       const ms=await fetchDay(d);if(ms){found++;total+=ms}
       $('hstat').textContent='Checked '+(i+1)+' of '+n+' days…'}
     $('hstat').textContent='Imported '+hm(total)+' across '+found+' days.'}
@@ -187,14 +202,14 @@ async function pull(){
     if(names.length){s.subjects=names;if(!s.start&&!names.includes(s.cur))s.cur=names[0]}
     for(let i=0;i<(recent?2:7);i++)await fetchDay(noon(i)).catch(()=>{});
     recent=true;
-    note='YPT connected'+(j.dl?', today there: '+hm(j.dl.sm||0):'');save();build();if(!$('sessions').hidden)timeline();
-  }catch(e){note=e.refused?e.message:'Cannot reach YPT right now.';draw()}
+    linked=true;note='YPT connected'+(j.dl?', today there: '+hm(j.dl.sm||0):'');save();build();if(!$('sessions').hidden)timeline();
+  }catch(e){linked=false;note=e.refused?e.message:'Cannot reach YPT right now.';draw()}
 }
 async function flush(){
   if(busy||!tok())return;busy=true;
   while(s.queue.length){const q=s.queue[0];
     try{await api(q.path,q.body);s.queue.shift()}
-    catch(e){
+    catch(e){linked=false;
       if(q.path==='/study/start'){s.queue.shift();s.queue=s.queue.filter(x=>x.body.startedAt!==q.at);note='Start not sent to YPT. '+e.message}
       else if(e.refused){s.queue.shift();note='Stop not accepted. '+e.message}
       else{note='Offline. The stop will be sent later.';break}
@@ -211,8 +226,8 @@ let span=5,back=0;
 const colors=['#e85d2f','#14b8a6','#4ade80','#60a5fa','#c084fc','#facc15'];
 const colorOf=n=>s.own[n]||s.colors[n]||colors[Math.max(0,s.subjects.indexOf(n))%colors.length];
 function timeline(){
-  const late=new Date().getHours()<5?1:0,H=40,all=allTimes().sort((p,q)=>p.a-q.a);
-  const days=[...Array(span)].map((_,i)=>{const d=noon(back+late+span-1-i),a=new Date(d.getFullYear(),d.getMonth(),d.getDate(),5).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,5).getTime();
+  const H=40,all=allTimes().sort((p,q)=>p.a-q.a);
+  const days=[...Array(span)].map((_,i)=>{const d=noon(back+span-1-i),a=new Date(d.getFullYear(),d.getMonth(),d.getDate(),5).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,5).getTime();
     return{d,a,list:all.filter(x=>x.a<b&&x.b>a).map(x=>({sub:x.sub,from:(Math.max(x.a,a)-a)/36e5,to:(Math.min(x.b,b)-a)/36e5}))}});
   const lo=0,hi=24; // hours counted from 5 am
   const put=(box,e,from,to)=>{e.style.top=(from-lo)*H+'px';if(to!=null)e.style.height=Math.max(3,(to-from)*H-2)+'px';box.append(e)};
@@ -241,7 +256,7 @@ async function showTimeline(){timeline();if(!tok())return;
   save();timeline()}
 function toggle(){if(s.start)stop();else begin();save();draw()}
 function choose(n){if(n!==s.cur){const run=s.start;stop();s.cur=n;if(run)begin()}save();build()}
-function dates(){const d=new Date();d.setHours(12,0,0,0);let a,n;
+function dates(){const d=shift(Date.now());d.setHours(12,0,0,0);let a,n;
   if(mode==='w'){d.setDate(d.getDate()-(d.getDay()+6)%7+off*7);a=d;n=7}
   else{a=new Date(d.getFullYear(),d.getMonth()+off,1,12);n=new Date(a.getFullYear(),a.getMonth()+1,0).getDate()}
   return [...Array(n)].map((_,i)=>new Date(a.getFullYear(),a.getMonth(),a.getDate()+i,12))}
@@ -284,10 +299,13 @@ function draw(){
   $('go').textContent=(s.start?'Stop':'Start')+' (Space)';
   document.title=s.start?fmt(run)+' '+s.cur:'Study Board';
   [...$('pick').children].sort((a,b)=>(today[b.dataset.n]||0)-(today[a.dataset.n]||0)).forEach((b,i)=>{const v=today[b.dataset.n]||0,c=b.children;b.style.order=i;c[0].textContent=i+1;c[2].textContent=fmt(v)});
-  $('focus').hidden=!s.start;
+  $('focus').hidden=!s.start||!$('groups').hidden;
+  renderGroups();
   $('ftime').textContent=fmt(run).replace(/^0(?=\d:)|^0(?=\d\d:)/,'');
   $('fsub').textContent=s.cur;$('ftoday').textContent='Today '+fmt(sum(today));
   $('ypt').textContent=tok()?note:'';
+  const on=!!tok()&&linked&&navigator.onLine;
+  $('dot').className=on?'':'off';$('dot').title=on?'YPT connected':'YPT not connected';
   const done=sum(today),target=s.goal*36e5;
   $('goaltext').textContent='Daily goal: '+hm(done)+' of '+s.goal+'h'+(done>=target?', reached':'');
   $('goalbar').style.width=Math.min(100,done/target*100)+'%';
@@ -306,10 +324,49 @@ function build(){
     const g=el('span',null,'row');g.append(c,reset,x);r.append(el('span',n),g);return r}));
   draw();
 }
-const views=['timer','stats','sessions','subjects','goals'];
+// Groups: your YPT groups and who has a timer running
+let groups=null,gid=null,members=[],gmsg='',gbusy=false,gdrawn='';
+async function get(path){
+  const r=await fetch('https://pi.tgclab.com'+path,{headers:{authorization:'JWT '+tok()},signal:AbortSignal.timeout(15000)});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||j.s===false)throw new Error(r.status===401?'Token expired. Paste a new one.':'YPT refused the group request ('+((j&&j.c)||r.status)+').');
+  return j}
+async function loadGroups(){
+  if(!tok()||gbusy)return renderGroups();
+  gbusy=true;
+  try{
+    const j=await get('/group/groups/v2'),seen=new Map();
+    for(const k of ['gs','ms','cs','ps'])for(const g of j[k]||[]){const id=g.id??g.gd;if(g.t&&!seen.has(id))seen.set(id,{id,name:g.t})}
+    groups=[...seen.values()];
+    if(!groups.some(g=>g.id===gid)){gid=groups.length?groups[0].id:null;members=[]}
+    if(gid!==null){const want=gid;
+      if(!s.country){const u=await api('/user/v2/reload/info',{pv:0,cd:{su:null,sbu:null,cu:null,eu:null,du:null,tu:null}});s.country=u.coid;save()}
+      const m=await get('/logs/group/members/v2?groupID='+want+'&countryID='+(s.country||22)+'&isLooking=true&version=810046');
+      if(want!==gid){gbusy=false;return loadGroups()}
+      members=(m.ms||[]).map(x=>{const d=x.dl||{},st=d.st?new Date(String(d.st).replace(' ','T')).getTime():0,dt=String(d.dt||d.dd||'').slice(0,10);
+        const live=d.is===true||d.is===1,old=/^\d{4}-\d\d-\d\d$/.test(dt)&&dt!==iso(noon(0));
+        return{id:x.ud,name:x.n||'Member',live,st,ms:old&&!live?0:Number(d.sm)||0}})}
+    gmsg='';
+  }catch(e){gmsg=e.message.startsWith('YPT')||e.message.startsWith('Token')?e.message:'Cannot reach YPT right now.'}
+  gbusy=false;renderGroups();
+}
+const person='<svg viewBox="0 0 48 48" aria-hidden="true">';
+const ICON_LIVE=person+'<circle cx="24" cy="13" r="8"/><path d="M11 34c0-16 26-16 26 0z"/><path d="M4 33c7-3 14-2 20 2 6-4 13-5 20-2v10c-7-3-14-2-20 2-6-4-13-5-20-2z"/></svg>';
+const ICON_OFF=person+'<circle cx="24" cy="15" r="9"/><path d="M7 43c0-22 34-22 34 0z"/></svg>';
+const liveMs=m=>m.ms+(m.live&&m.st?Math.max(0,Math.min(Date.now()-m.st,864e5)):0);
+function renderGroups(){
+  if($('groups').hidden)return;
+  const on=!!tok(),list=on&&groups||[];
+  const sig=list.map(g=>g.id+g.name).join()+'|'+gid;
+  if(sig!==gdrawn){gdrawn=sig;$('glist').replaceChildren(...list.map(g=>{const b=el('button',g.name,g.id===gid?'on':'');b.onclick=()=>{gid=g.id;members=[];renderGroups();loadGroups()};return b}))}
+  const all=on?[...members].sort((a,b)=>b.live-a.live||liveMs(b)-liveMs(a)):[];
+  $('gstat').textContent=!on?'Connect your YPT token from the profile button to see your groups.':gmsg||(groups===null?'Loading groups…':!list.length?'You have not joined any YPT groups.':!all.length?'Loading members…':all.filter(m=>m.live).length+' of '+all.length+' studying now');
+  $('members').replaceChildren(...all.map(m=>{const c=el('div',null,'mem'+(m.live?' live':''));c.innerHTML=m.live?ICON_LIVE:ICON_OFF;c.title=m.live?'Studying now':'Not studying';c.append(el('span',m.name),el('b',fmt(liveMs(m))));return c}));
+}
+const views=['timer','stats','sessions','subjects','goals','groups'];
 function route(){const v=views.includes(location.hash.slice(1))?location.hash.slice(1):'timer';
   views.forEach(id=>$(id).hidden=id!==v);
-  document.querySelectorAll('nav a').forEach(a=>a.className=a.hash==='#'+v?'on':'');if(v==='sessions')showTimeline();draw()}
+  document.querySelectorAll('nav a').forEach(a=>a.className=a.hash==='#'+v?'on':'');if(v==='sessions')showTimeline();if(v==='groups')loadGroups();draw()}
 addEventListener('resize',()=>{if(!$('sessions').hidden)timeline()});
 document.querySelectorAll('#sessions button[data-n]').forEach(x=>x.onclick=()=>{span=+x.dataset.n;showTimeline()});
 $('tprev').onclick=()=>{back+=span;showTimeline()};$('tnext').onclick=()=>{back=Math.max(0,back-span);showTimeline()};
@@ -318,18 +375,21 @@ $('goal').value=s.goal;$('ename').value=s.exam.name;$('edate').value=s.exam.date
 $('goal').onchange=()=>{const v=+$('goal').value;if(v>0&&v<=18)s.goal=v;$('goal').value=s.goal;save()};
 $('ename').oninput=$('edate').onchange=()=>{s.exam={name:$('ename').value,date:$('edate').value};save()};
 $('go').onclick=()=>{$('go').blur();toggle()};
+$('fgroups').onclick=()=>{$('fgroups').blur();location.hash='groups'};
 $('fstop').onclick=()=>{$('fstop').blur();toggle()};
 $('w').onclick=()=>{mode='w';off=0;stats()};$('m').onclick=()=>{mode='m';off=0;stats()};
 $('prev').onclick=()=>{off--;stats()};$('next').onclick=()=>{off++;stats()};
 $('add').onsubmit=e=>{e.preventDefault();const n=$('new').value.trim();if(n&&!s.subjects.includes(n)){s.subjects.push(n);save();build()}$('new').value=''};
 document.onkeydown=e=>{if(e.code==='Space'&&!$('me').open&&!e.repeat&&(s.start||!$('timer').hidden)&&!/INPUT|SELECT|BUTTON|^A$/.test(e.target.tagName)){e.preventDefault();toggle()}};
 addEventListener('hashchange',route);
+addEventListener('offline',()=>{linked=false;draw()});addEventListener('online',()=>{flush();pull()});
 $('mebtn').onclick=()=>{$('me').showModal();profile()};$('meclose').onclick=()=>$('me').close();
 $('syncbtn').onclick=()=>{$('sync').hidden=!$('sync').hidden;$('syncbtn').setAttribute('aria-expanded',!$('sync').hidden)};
 $('himport').onclick=importHistory;
 $('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}$('token').value='';note='Connecting…';$('me').close();location.hash='timer';pull()};
-$('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}s.queue=[];note='';save();draw()};
+$('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}linked=false;groups=null;gid=null;members=[];delete s.country;s.queue=[];note='';save();draw()};
 build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
+setInterval(()=>{if(!document.hidden&&!$('groups').hidden)loadGroups()},30000);
 </script>
 </body>
 </html>
