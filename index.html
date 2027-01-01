@@ -73,7 +73,7 @@ input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
 .mem svg{display:block;width:52px;height:52px;margin:0 auto 6px;fill:currentColor}
 .mem b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
 .mem.live{color:var(--o);border-color:var(--o);background:#2a1610}.mem.live span{color:var(--ink)}
-#fgroups{margin-top:32px}#fstop{margin-top:8px}
+#fgroups{margin-top:8px;background:none;border:0;padding:4px 8px;font-size:14px;font-weight:400;color:var(--mute)}#fgroups:hover{color:var(--o)}
 </style>
 </head>
 <body>
@@ -133,8 +133,8 @@ input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
   <div>Focusing</div>
   <div class="big"><span id="ftime"></span><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 46c9-4 18-3 26 3 8-6 17-7 26-3V26c-9-4-18-3-26 3-8-6-17-7-26-3zM32 29v20M32 6v9M17 11l5 7M47 11l-5 7"/></svg></div>
   <div id="fsub"></div><div id="ftoday"></div>
-  <button id="fgroups">View groups</button>
   <button id="fstop">Stop (Space)</button>
+  <button id="fgroups">View groups →</button>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -340,7 +340,7 @@ async function loadGroups(){
     groups=[...seen.values()];
     if(!groups.some(g=>g.id===gid)){gid=groups.length?groups[0].id:null;members=[]}
     if(gid!==null){const want=gid;
-      if(!s.country){const u=await api('/user/v2/reload/info',{pv:0,cd:{su:null,sbu:null,cu:null,eu:null,du:null,tu:null}});s.country=u.coid;save()}
+      if(!s.country||!s.nick){const u=await api('/user/v2/reload/info',{pv:0,cd:{su:null,sbu:null,cu:null,eu:null,du:null,tu:null}});s.country=u.coid;s.nick=u.n;save()}
       const m=await get('/logs/group/members/v2?groupID='+want+'&countryID='+(s.country||22)+'&isLooking=true&version=810046');
       if(want!==gid){gbusy=false;return loadGroups()}
       members=(m.ms||[]).map(x=>{const d=x.dl||{},st=d.st?new Date(String(d.st).replace(' ','T')).getTime():0,dt=String(d.dt||d.dd||'').slice(0,10);
@@ -353,13 +353,20 @@ async function loadGroups(){
 const person='<svg viewBox="0 0 48 48" aria-hidden="true">';
 const ICON_LIVE=person+'<circle cx="24" cy="13" r="8"/><path d="M11 34c0-16 26-16 26 0z"/><path d="M4 33c7-3 14-2 20 2 6-4 13-5 20-2v10c-7-3-14-2-20 2-6-4-13-5-20-2z"/></svg>';
 const ICON_OFF=person+'<circle cx="24" cy="15" r="9"/><path d="M7 43c0-22 34-22 34 0z"/></svg>';
+// Your own card follows this page's timer, so it agrees in every group
+function myId(){try{const p=JSON.parse(atob(tok().split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return p.user_id??p.userID??p.uid}catch(e){return null}}
+function mine(list){
+  if(!s.start)return list;
+  const id=myId(),byId=list.some(m=>String(m.id)===String(id));
+  const total=sum(day(key(new Date())))-(Date.now()-s.start);
+  return list.map(m=>(byId?String(m.id)===String(id):m.name===s.nick)?{...m,live:true,st:s.start,ms:total}:m)}
 const liveMs=m=>m.ms+(m.live&&m.st?Math.max(0,Math.min(Date.now()-m.st,864e5)):0);
 function renderGroups(){
   if($('groups').hidden)return;
   const on=!!tok(),list=on&&groups||[];
   const sig=list.map(g=>g.id+g.name).join()+'|'+gid;
   if(sig!==gdrawn){gdrawn=sig;$('glist').replaceChildren(...list.map(g=>{const b=el('button',g.name,g.id===gid?'on':'');b.onclick=()=>{gid=g.id;members=[];renderGroups();loadGroups()};return b}))}
-  const all=on?[...members].sort((a,b)=>b.live-a.live||liveMs(b)-liveMs(a)):[];
+  const all=on?mine(members).sort((a,b)=>liveMs(b)-liveMs(a)):[];
   $('gstat').textContent=!on?'Connect your YPT token from the profile button to see your groups.':gmsg||(groups===null?'Loading groups…':!list.length?'You have not joined any YPT groups.':!all.length?'Loading members…':all.filter(m=>m.live).length+' of '+all.length+' studying now');
   $('members').replaceChildren(...all.map(m=>{const c=el('div',null,'mem'+(m.live?' live':''));c.innerHTML=m.live?ICON_LIVE:ICON_OFF;c.title=m.live?'Studying now':'Not studying';c.append(el('span',m.name),el('b',fmt(liveMs(m))));return c}));
 }
@@ -386,8 +393,8 @@ addEventListener('offline',()=>{linked=false;draw()});addEventListener('online',
 $('mebtn').onclick=()=>{$('me').showModal();profile()};$('meclose').onclick=()=>$('me').close();
 $('syncbtn').onclick=()=>{$('sync').hidden=!$('sync').hidden;$('syncbtn').setAttribute('aria-expanded',!$('sync').hidden)};
 $('himport').onclick=importHistory;
-$('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}$('token').value='';note='Connecting…';$('me').close();location.hash='timer';pull()};
-$('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}linked=false;groups=null;gid=null;members=[];delete s.country;s.queue=[];note='';save();draw()};
+$('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}delete s.country;delete s.nick;groups=null;gid=null;members=[];$('token').value='';note='Connecting…';$('me').close();location.hash='timer';pull()};
+$('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}linked=false;groups=null;gid=null;members=[];delete s.country;delete s.nick;s.queue=[];note='';save();draw()};
 build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
 setInterval(()=>{if(!document.hidden&&!$('groups').hidden)loadGroups()},30000);
 </script>
