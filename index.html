@@ -51,10 +51,37 @@ label{color:var(--mute)}label input,label select{color:var(--ink);margin-left:4p
 #exam{color:var(--o);font-weight:700;margin:0 0 12px}#serr{color:var(--o)}
 #hours{display:flex;align-items:flex-end;gap:2px;height:100px;border-bottom:1px solid var(--line)}#hours i{flex:1;background:var(--o)}
 [hidden]{display:none!important}
+header{display:flex;align-items:center}
+#mebtn{margin-left:auto;width:44px;height:44px;padding:8px;border-radius:50%}
+#mebtn svg{display:block;width:100%;height:100%;fill:var(--o)}
+dialog{background:var(--card);color:var(--ink);border:1px solid #333;border-radius:6px;width:min(520px,calc(100% - 32px));max-height:85vh;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.75)}
+.between{justify-content:space-between}#mebig{font-size:40px;font-weight:700;color:var(--o);margin-top:8px}
+#syncbtn{width:100%;margin-top:12px}#sync{margin-top:12px}
+#tl{display:flex;margin-top:16px;overflow-x:auto}
+.axis{width:36px;flex:none;position:relative;margin-top:48px;color:var(--mute);font-size:11px}.axis span{position:absolute;transform:translateY(-50%)}
+.col{flex:1;min-width:72px;border-left:1px solid var(--line)}.col h3{height:48px;margin:0;text-align:center;font-size:12px}.col h3 small{display:block;color:var(--mute)}
+.area{position:relative;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 52px)}
+.blk{position:absolute;left:3px;right:3px;overflow:hidden;border-left:3px solid;border-radius:6px;padding:0 6px;font-size:12px;line-height:1.35;font-weight:700}
+.blk small{display:block;font-weight:400}.gap{position:absolute;left:10px;color:var(--mute);font-size:11px}
+.now{position:absolute;left:0;right:0;border-top:2px solid var(--ink)}
+#pick button span:nth-child(2)::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:10px;background:var(--c)}
+input[type=color]{flex:none;width:44px;height:38px;padding:4px;cursor:pointer}
 </style>
 </head>
 <body>
-<header>STUDY BOARD<span>.</span></header>
+<header>STUDY BOARD<span>.</span><button id="mebtn" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 22a9 8 0 0 1 18 0z"/></svg></button></header>
+<dialog id="me">
+  <div class="row between"><b>Overall</b><button id="meclose" aria-label="Close">✕</button></div>
+  <div id="mebig"></div><p class="mute" id="medays"></p>
+  <div id="mesplit"></div>
+  <button id="syncbtn" aria-expanded="false">YPT sync</button>
+  <div id="sync" hidden>
+    <div class="row"><input type="password" id="token" placeholder="Paste your YPT token" aria-label="YPT token" autocomplete="off"><button id="tsave">Connect</button><button id="tclear">Disconnect</button></div>
+    <div class="row" style="margin-top:8px"><label>Days of history <input type="number" id="hdays" value="90" min="1" max="730"></label><button id="himport">Import from YPT</button></div>
+    <p class="mute" id="hstat" role="status"></p>
+  </div>
+</dialog>
 <nav><a href="#timer">Timer</a><a href="#stats">Statistics</a><a href="#sessions">Sessions</a><a href="#subjects">Subjects</a><a href="#goals">Goals</a></nav>
 <main>
 <div id="timer">
@@ -77,19 +104,11 @@ label{color:var(--mute)}label input,label select{color:var(--ink);margin-left:4p
   <h2>By subject</h2><div id="split"></div>
 </div>
 <div id="sessions">
-  <form id="sform" class="row">
-    <label>Date <input type="date" id="sdate" required></label>
-    <label>Subject <select id="ssub"></select></label>
-    <label>From <input type="time" id="sfrom" required></label>
-    <label>To <input type="time" id="sto" required></label>
-    <button id="ssave">Add session</button><button type="button" id="scancel" hidden>Cancel</button>
-  </form>
-  <p id="serr" role="alert"></p><div id="slist"></div>
+  <div class="row between"><div class="row"><button data-n="3">3d</button><button data-n="5">5d</button><button data-n="7">7d</button></div>
+  <div class="row"><button id="tprev" aria-label="Earlier">‹</button><b id="trange"></b><button id="tnext" aria-label="Later">›</button></div></div>
+  <div id="tl"></div>
 </div>
 <div id="goals">
-  <h2>YPT sync</h2><div class="row"><input type="password" id="token" placeholder="Paste your YPT token" aria-label="YPT token" autocomplete="off"><button id="tsave">Connect</button><button id="tclear">Disconnect</button></div>
-  <div class="row" style="margin-top:8px"><label>Days of history <input type="number" id="hdays" value="90" min="1" max="730"></label><button id="himport">Import from YPT</button></div>
-  <p class="mute" id="hstat" role="status"></p>
   <h2>Daily goal</h2><div class="row"><label>Hours per day <input type="number" id="goal" min="0.5" max="18" step="0.5"></label></div>
   <h2>Exam countdown</h2><div class="row"><label>Exam name <input id="ename" maxlength="30"></label><label>Exam date <input type="date" id="edate"></label></div>
 </div>
@@ -109,14 +128,14 @@ const $=id=>document.getElementById(id);
 let s={subjects:['Physics','Chemistry','Maths'],cur:'Physics',start:null,log:{}};
 try{s=Object.assign(s,JSON.parse(localStorage.getItem('timer')))}catch(e){}
 let mode='w',off=0,editing=null;
-s.sessions=s.sessions||[];s.queue=s.queue||[];s.ypt=s.ypt||{};s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
+s.sessions=s.sessions||[];s.queue=s.queue||[];s.ypt=s.ypt||{};s.ytimes=s.ytimes||{};s.colors=s.colors||{};s.own=s.own||{};s.goal=s.goal||6;s.exam=s.exam||{name:'',date:''};
 const save=()=>{try{localStorage.setItem('timer',JSON.stringify(s))}catch(e){}};
 const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
 const fmt=ms=>{const t=Math.floor(ms/1000);return [t/3600,t/60%60,t%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')};
 const hm=ms=>Math.floor(ms/36e5)+'h '+Math.floor(ms/6e4%60)+'m';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 function split(a,b,f){while(a<b){const d=new Date(a),end=Math.min(b,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime());f(key(d),end-a);a=end}}
-function day(k){const o={...s.log[k]};for(const n in s.ypt[k]||{})o[n]=Math.max(o[n]||0,s.ypt[k][n]);if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
+function day(k){const y=s.ypt[k];const o={...(tok()&&!s.queue.length&&y&&Object.keys(y).length?y:s.log[k])};if(s.start)split(s.start,Date.now(),(x,ms)=>{if(x===k)o[s.cur]=(o[s.cur]||0)+ms});return o}
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
 function apply(x,sign){split(x.a,x.b,(k,ms)=>{const o=s.log[k]=s.log[k]||{};o[x.sub]=(o[x.sub]||0)+sign*ms;if(o[x.sub]<1000)delete o[x.sub]})}
 const tok=()=>{try{return localStorage.getItem('ypt-token')}catch(e){return null}};
@@ -139,7 +158,17 @@ async function fetchDay(d){
     const name=e.subject||e.tt||e.t||e.title||(typeof e.sb==='string'?e.sb:'')||(b&&(b.t||b.title))||'Other';
     if(ms>0)o[name]=(o[name]||0)+ms}
   const rest=(Number(dl.sm)||0)-sum(o);if(rest>=6e4)o.Other=(o.Other||0)+rest;
-  s.ypt[key(d)]=o;return sum(o)}
+  const times=[];
+  for(const e of list){const a=new Date(typeof e.st==='string'?e.st.replace(' ','T'):e.st||NaN).getTime(),ms=Number(e.sm)||0;
+    const i=e.sbi??(typeof e.sb==='number'?e.sb:null),bk=i===null?null:books[i];
+    if(a&&ms>0)times.push({sub:e.subject||e.tt||e.t||e.title||(typeof e.sb==='string'?e.sb:'')||(bk&&(bk.t||bk.title))||'Other',a,b:a+ms})}
+  s.ypt[key(d)]=o;if(times.length)s.ytimes[key(d)]=times;else delete s.ytimes[key(d)];return sum(o)}
+const noon=back=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-back);return d};
+let recent=false;
+// All timed sessions: YPT's where we have them, local ones for other days
+function allTimes(){const y=tok()?s.ytimes:{},out=Object.values(y).flat();
+  for(const x of s.sessions)if(!y[key(new Date(x.a))])out.push(x);
+  if(s.start)out.push({sub:s.cur,a:s.start,b:Date.now()});return out}
 async function importHistory(){
   if(!tok())return $('hstat').textContent='Connect your token first.';
   const n=Math.min(730,Math.max(1,+$('hdays').value||90));$('himport').disabled=true;
@@ -154,9 +183,11 @@ async function pull(){
   if(!tok()||busy||s.queue.length)return;
   try{const j=await api('/user/v2/reload/info',{pv:0,cd:{su:null,sbu:null,cu:null,eu:null,du:null,tu:null}});
     const names=(j.ss||[]).filter(x=>x.dl!==true&&x.tt).sort((a,b)=>(a.or||0)-(b.or||0)).map(x=>x.tt);
+    for(const x of j.ss||[])if(x.tt&&x.co!=null)s.colors[x.tt]='#'+(Number(x.co)&0xffffff).toString(16).padStart(6,'0');
     if(names.length){s.subjects=names;if(!s.start&&!names.includes(s.cur))s.cur=names[0]}
-    await fetchDay(new Date()).catch(()=>{});
-    note='YPT connected'+(j.dl?', today there: '+hm(j.dl.sm||0):'');save();build();
+    for(let i=0;i<(recent?2:7);i++)await fetchDay(noon(i)).catch(()=>{});
+    recent=true;
+    note='YPT connected'+(j.dl?', today there: '+hm(j.dl.sm||0):'');save();build();if(!$('sessions').hidden)timeline();
   }catch(e){note=e.refused?e.message:'Cannot reach YPT right now.';draw()}
 }
 async function flush(){
@@ -173,25 +204,42 @@ async function flush(){
 }
 function send(path,body,at){if(!tok())return;note='';s.queue.push({path,body,at});save();flush()}
 function begin(){s.start=Date.now();send('/study/start',{subject:s.cur,deviceModel:'Web',taskId:null},s.start)}
-function stop(){if(!s.start)return;send('/study/stop',{startedAt:s.start,deviceModel:'Web',study_ms:Date.now()-s.start});const x={sub:s.cur,a:s.start,b:Date.now()};s.start=null;if(x.b-x.a>=1000){apply(x,1);s.sessions.push(x)}}
+function stop(){if(!s.start)return;split(s.start,Date.now(),k=>{delete s.ypt[k];delete s.ytimes[k]});send('/study/stop',{startedAt:s.start,deviceModel:'Web',study_ms:Date.now()-s.start});const x={sub:s.cur,a:s.start,b:Date.now()};s.start=null;if(x.b-x.a>=1000){apply(x,1);s.sessions.push(x)}}
 const clockOf=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-function reset(){editing=null;$('ssave').textContent='Add session';$('scancel').hidden=true;$('serr').textContent='';$('sfrom').value=$('sto').value=''}
-function sessions(){
-  const d=new Date($('sdate').value+'T00:00'),a=d.getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime(),k=key(d);
-  $('ssub').replaceChildren(...s.subjects.map(n=>el('option',n)));
-  const rows=[],timed={};
-  const row=(text,buttons)=>{const r=el('div',null,'item'),g=el('span',null,'row');g.append(...buttons);r.append(el('span',text),g);rows.push(r)};
-  const btn=(t,f)=>{const x=el('button',t);x.type='button';x.onclick=f;return x};
-  s.sessions.filter(x=>x.a<b&&x.b>a).sort((p,q)=>p.a-q.a).forEach(x=>{
-    split(x.a,x.b,(day,ms)=>{if(day===k)timed[x.sub]=(timed[x.sub]||0)+ms});
-    row(x.sub+', '+clockOf(x.a)+' to '+clockOf(x.b)+' ('+hm(x.b-x.a)+')',[
-      btn('Edit',()=>{reset();editing=x;const st=new Date(x.a);$('sdate').value=iso(st);sessions();if(!s.subjects.includes(x.sub))$('ssub').append(el('option',x.sub));$('ssub').value=x.sub;
-        $('sfrom').value=st.toTimeString().slice(0,5);$('sto').value=new Date(x.b).toTimeString().slice(0,5);$('ssave').textContent='Save changes';$('scancel').hidden=false}),
-      btn('Remove',()=>{apply(x,-1);s.sessions.splice(s.sessions.indexOf(x),1);reset();save();sessions()})])});
-  for(const n in s.log[k]||{}){const rest=s.log[k][n]-(timed[n]||0);if(rest>=1000)row(n+', no start time saved ('+hm(rest)+')',[btn('Remove',()=>{s.log[k][n]-=rest;if(s.log[k][n]<1000)delete s.log[k][n];save();sessions()})])}
-  $('slist').replaceChildren(...(rows.length?rows:[el('p','No sessions on this date. Add one above.','mute')]));
+let span=5,back=0;
+const colors=['#e85d2f','#14b8a6','#4ade80','#60a5fa','#c084fc','#facc15'];
+const colorOf=n=>s.own[n]||s.colors[n]||colors[Math.max(0,s.subjects.indexOf(n))%colors.length];
+function timeline(){
+  const H=52,all=allTimes().sort((p,q)=>p.a-q.a);
+  const days=[...Array(span)].map((_,i)=>{const d=noon(back+span-1-i),a=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
+    return{d,a,list:all.filter(x=>x.a<b&&x.b>a).map(x=>({sub:x.sub,from:(Math.max(x.a,a)-a)/36e5,to:(Math.min(x.b,b)-a)/36e5}))}});
+  const parts=days.flatMap(x=>x.list);
+  const lo=Math.floor(Math.min(8,...parts.map(x=>x.from))),hi=Math.ceil(Math.max(20,...parts.map(x=>x.to)));
+  const put=(box,e,from,to)=>{e.style.top=(from-lo)*H+'px';if(to!=null)e.style.height=Math.max(3,(to-from)*H-2)+'px';box.append(e)};
+  const axis=el('div',null,'axis');for(let i=lo;i<=hi;i++)put(axis,el('span',(i%12||12)+(i%24<12?'a':'p')),i);
+  const cols=days.map(({d,a,list})=>{
+    const col=el('div',null,'col'),head=el('h3',d.toLocaleDateString(undefined,{weekday:'short',day:'numeric'})),area=el('div',null,'area');
+    head.append(el('small',hm(sum(day(key(d))))));area.style.height=(hi-lo)*H+'px';
+    let end=null;
+    for(const x of list){
+      if(end!==null&&x.from-end>=.4)put(area,el('span',hm((x.from-end)*36e5),'gap'),end);
+      end=Math.max(end??0,x.to);
+      const c=colorOf(x.sub),len=(x.to-x.from)*H,blk=el('div',null,'blk');
+      blk.style.cssText='color:'+c+';background:'+c+'22';blk.title=x.sub+', '+hm((x.to-x.from)*36e5);
+      if(len>=16)blk.textContent=x.sub;if(len>=34)blk.append(el('small',hm((x.to-x.from)*36e5)));
+      put(area,blk,x.from,x.to)}
+    const now=(Date.now()-a)/36e5;if(now>=lo&&now<=hi&&key(d)===key(new Date()))put(area,el('div',null,'now'),now);
+    col.append(head,area);return col});
+  $('tl').replaceChildren(axis,...cols);
+  const f=d=>d.toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  $('trange').textContent=f(days[0].d)+' – '+f(days[span-1].d);$('tnext').disabled=back===0;
+  document.querySelectorAll('[data-n][id],#sessions button[data-n]').forEach(x=>x.className=+x.dataset.n===span?'on':'');
 }
+// Fetches any visible day that has not been loaded from YPT yet
+async function showTimeline(){timeline();if(!tok())return;
+  for(let i=0;i<span;i++){const d=noon(back+i);if(!(key(d) in s.ypt))await fetchDay(d).catch(()=>{})}
+  save();timeline()}
 function toggle(){if(s.start)stop();else begin();save();draw()}
 function choose(n){if(n!==s.cur){const run=s.start;stop();s.cur=n;if(run)begin()}save();build()}
 function dates(){const d=new Date();d.setHours(12,0,0,0);let a,n;
@@ -213,14 +261,21 @@ function stats(){
   const before=off;off--;const prev=dates().slice(0,past);off=before;
   const old=sum(prev.map(d=>sum(day(key(d))))),diff=total-old,unit=mode==='w'?'week':'month';
   $('cmp').textContent=old?(diff>=0?'▲ ':'▼ ')+hm(Math.abs(diff))+(diff>=0?' more':' less')+' than the same days last '+unit+' ('+Math.round(Math.abs(diff)/old*100)+'%)':'Nothing logged in the same days last '+unit+' to compare.';
-  const hours=Array(24).fill(0),keys=new Set(ds.map(key)),all=s.start?[...s.sessions,{a:s.start,b:Date.now()}]:s.sessions;
+  const hours=Array(24).fill(0),keys=new Set(ds.map(key)),all=allTimes();
   for(const x of all)for(let t0=x.a;t0<x.b;){const q=new Date(t0),end=Math.min(x.b,t0+36e5-(q.getMinutes()*6e4+q.getSeconds()*1000+q.getMilliseconds()));if(keys.has(key(q)))hours[q.getHours()]+=end-t0;t0=end}
   const hmax=Math.max(...hours),ph=hours.indexOf(hmax);
   $('hours').replaceChildren(...hours.map((v,i)=>{const bar=el('i');bar.style.height=(hmax?v/hmax*100:0)+'%';bar.title=i+':00, '+hm(v);return bar}));
   $('peak').textContent=hmax?'Most study between '+ph+':00 and '+(ph+1)+':00.':'No timed sessions in this period yet.';
   const by={};data.forEach(o=>{for(const k in o)by[k]=(by[k]||0)+o[k]});
-  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>{const c=el('div',null,'sub'),p=el('p'),tr=el('div',null,'track'),i=el('i');p.append(el('span',n),el('span',hm(v)));i.style.width=v/total*100+'%';tr.append(i);c.append(p,tr);return c});
+  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([n,v])=>{const c=el('div',null,'sub'),p=el('p'),tr=el('div',null,'track'),i=el('i');p.append(el('span',n),el('span',hm(v)));i.style.width=v/total*100+'%';i.style.background=colorOf(n);tr.append(i);c.append(p,tr);return c});
   $('split').replaceChildren(...(rows.length?rows:[el('div','No study time in this period. Start the timer to log some.','mute')]));
+}
+function profile(){
+  const keys=new Set([...Object.keys(s.log),...Object.keys(s.ypt)]);if(s.start)split(s.start,Date.now(),k=>keys.add(k));
+  const by={};let days=0;
+  for(const k of keys){const o=day(k);if(sum(o)>=1000)days++;for(const n in o)by[n]=(by[n]||0)+o[n]}
+  const total=sum(by);$('mebig').textContent=hm(total);$('medays').textContent='Across '+days+(days===1?' study day':' study days');
+  $('mesplit').replaceChildren(...Object.entries(by).filter(x=>x[1]>=1000).sort((a,b)=>b[1]-a[1]).map(([n,v])=>{const c=el('div',null,'sub'),p=el('p'),tr=el('div',null,'track'),i=el('i');p.append(el('span',n),el('span',hm(v)));i.style.width=v/total*100+'%';i.style.background=colorOf(n);tr.append(i);c.append(p,tr);return c}));
 }
 function draw(){
   const run=s.start?Date.now()-s.start:0,today=day(key(new Date()));
@@ -240,25 +295,25 @@ function draw(){
   const left=s.exam.date?Math.round((new Date(s.exam.date+'T00:00')-new Date().setHours(0,0,0,0))/864e5):-1;
   $('exam').textContent=left<0?'':(s.exam.name||'Exam')+(left?': '+left+(left===1?' day':' days')+' left':' is today');
   if(!$('stats').hidden)stats();
+  if($('me').open)profile();
+  for(const b of $('pick').children)b.children[1].style.setProperty('--c',colorOf(b.dataset.n));
 }
 function build(){
   $('pick').replaceChildren(...s.subjects.map(n=>{const b=el('button',null,'tr'+(n===s.cur?' on':''));b.dataset.n=n;b.append(el('span'),el('span',n),el('span'));b.onclick=()=>{b.blur();choose(n)};return b}));
   $('list').replaceChildren(...s.subjects.map(n=>{const r=el('div',null,'item'),x=el('button','Remove');x.disabled=s.subjects.length<2;
     x.onclick=()=>{if(n===s.cur){stop();s.cur=s.subjects.find(y=>y!==n)}s.subjects=s.subjects.filter(y=>y!==n);save();build()};
-    r.append(el('span',n),x);return r}));
+    const c=el('input');c.type='color';c.value=colorOf(n);c.setAttribute('aria-label','Colour for '+n);c.onchange=()=>{s.own[n]=c.value;save();draw()};
+    const reset=el('button','Use YPT colour');reset.hidden=!s.own[n];reset.onclick=()=>{delete s.own[n];save();build()};
+    const g=el('span',null,'row');g.append(c,reset,x);r.append(el('span',n),g);return r}));
   draw();
 }
 const views=['timer','stats','sessions','subjects','goals'];
 function route(){const v=views.includes(location.hash.slice(1))?location.hash.slice(1):'timer';
   views.forEach(id=>$(id).hidden=id!==v);
-  document.querySelectorAll('nav a').forEach(a=>a.className=a.hash==='#'+v?'on':'');if(v==='sessions'){reset();sessions()}draw()}
-$('sdate').value=iso(new Date());$('sdate').onchange=()=>{reset();if($('sdate').value)sessions()};$('scancel').onclick=reset;
-$('sform').onsubmit=e=>{e.preventDefault();const d=$('sdate').value,a=new Date(d+'T'+$('sfrom').value).getTime();let end=new Date(d+'T'+$('sto').value);
-  if(end<=a)end.setDate(end.getDate()+1);const x={sub:$('ssub').value,a,b:end.getTime()};
-  if(x.b>Date.now())return $('serr').textContent='That session ends in the future. Check the date and times.';
-  if(s.sessions.some(y=>y!==editing&&x.a<y.b&&x.b>y.a)||(s.start&&x.b>s.start))return $('serr').textContent='That overlaps another session. Change the times.';
-  if(editing){apply(editing,-1);s.sessions.splice(s.sessions.indexOf(editing),1)}
-  apply(x,1);s.sessions.push(x);save();reset();sessions()};
+  document.querySelectorAll('nav a').forEach(a=>a.className=a.hash==='#'+v?'on':'');if(v==='sessions')showTimeline();draw()}
+document.querySelectorAll('#sessions button[data-n]').forEach(x=>x.onclick=()=>{span=+x.dataset.n;showTimeline()});
+$('tprev').onclick=()=>{back+=span;showTimeline()};$('tnext').onclick=()=>{back=Math.max(0,back-span);showTimeline()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){flush();pull()}});
 $('goal').value=s.goal;$('ename').value=s.exam.name;$('edate').value=s.exam.date;
 $('goal').onchange=()=>{const v=+$('goal').value;if(v>0&&v<=18)s.goal=v;$('goal').value=s.goal;save()};
 $('ename').oninput=$('edate').onchange=()=>{s.exam={name:$('ename').value,date:$('edate').value};save()};
@@ -267,10 +322,12 @@ $('fstop').onclick=()=>{$('fstop').blur();toggle()};
 $('w').onclick=()=>{mode='w';off=0;stats()};$('m').onclick=()=>{mode='m';off=0;stats()};
 $('prev').onclick=()=>{off--;stats()};$('next').onclick=()=>{off++;stats()};
 $('add').onsubmit=e=>{e.preventDefault();const n=$('new').value.trim();if(n&&!s.subjects.includes(n)){s.subjects.push(n);save();build()}$('new').value=''};
-document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&(s.start||!$('timer').hidden)&&!/INPUT|SELECT|BUTTON|^A$/.test(e.target.tagName)){e.preventDefault();toggle()}};
+document.onkeydown=e=>{if(e.code==='Space'&&!$('me').open&&!e.repeat&&(s.start||!$('timer').hidden)&&!/INPUT|SELECT|BUTTON|^A$/.test(e.target.tagName)){e.preventDefault();toggle()}};
 addEventListener('hashchange',route);
+$('mebtn').onclick=()=>{$('me').showModal();profile()};$('meclose').onclick=()=>$('me').close();
+$('syncbtn').onclick=()=>{$('sync').hidden=!$('sync').hidden;$('syncbtn').setAttribute('aria-expanded',!$('sync').hidden)};
 $('himport').onclick=importHistory;
-$('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}$('token').value='';note='Connecting…';location.hash='timer';pull()};
+$('tsave').onclick=()=>{const t=$('token').value.trim().replace(/^"|"$/g,'');if(!t)return;try{localStorage.setItem('ypt-token',t)}catch(e){}$('token').value='';note='Connecting…';$('me').close();location.hash='timer';pull()};
 $('tclear').onclick=()=>{try{localStorage.removeItem('ypt-token')}catch(e){}s.queue=[];note='';save();draw()};
 build();route();setInterval(draw,1000);flush();pull();setInterval(()=>{if(!document.hidden){flush();pull()}},60000);
 </script>
