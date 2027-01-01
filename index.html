@@ -224,8 +224,8 @@ function stats(){
 }
 function draw(){
   const run=s.start?Date.now()-s.start:0,today=day(key(new Date()));
-  $('name').textContent=s.cur;$('clock').textContent=fmt(run);
-  $('today').textContent='Today '+fmt(sum(today));
+  $('name').textContent='Today';$('clock').textContent=fmt(sum(today));
+  $('today').textContent=s.cur+' '+fmt(today[s.cur]||0);
   $('mins').style.setProperty('--p',(run%6e4)/600+'%');
   $('go').textContent=(s.start?'Stop':'Start')+' (Space)';
   document.title=s.start?fmt(run)+' '+s.cur:'Study Board';
